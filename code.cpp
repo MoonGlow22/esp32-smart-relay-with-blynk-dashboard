@@ -1,8 +1,8 @@
 #define BLYNK_PRINT Serial
 
-#define BLYNK_TEMPLATE_ID ""
-#define BLYNK_TEMPLATE_NAME ""
-#define BLYNK_AUTH_TOKEN ""
+#define BLYNK_TEMPLATE_ID
+#define BLYNK_TEMPLATE_NAME
+#define BLYNK_AUTH_TOKEN
 
 #include <WiFi.h>
 #include <WiFiClient.h>
@@ -12,18 +12,18 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 
-char ssid[] = "";
-char pass[] = "";
+char ssid[] = ;
+char pass[] = ;
 
 #define RELAY_PIN 5
 
 // 1. PZEM004T (Ana Hat)
-#define PZEM_RX_PIN 16
-#define PZEM_TX_PIN 17
+#define PZEM_RX_PIN 26
+#define PZEM_TX_PIN 25
 
 // 2. PZEM004T (Kaçak Akım için)
-#define PZEM2_RX_PIN 25
-#define PZEM2_TX_PIN 26
+#define PZEM2_RX_PIN 16
+#define PZEM2_TX_PIN 17
 
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 64
@@ -83,7 +83,7 @@ String alert_reason = "";
 BLYNK_WRITE(V0) {
   xSemaphoreTake(dataMutex, portMAX_DELAY);
   relay_state = param.asInt();
-  digitalWrite(RELAY_PIN, relay_state == 1 ? HIGH : LOW);
+  digitalWrite(RELAY_PIN, relay_state == 1 ? LOW : HIGH);
   
   if (relay_state == 1) {
       voltage_error_flag = false;
@@ -169,6 +169,9 @@ void updateOLED() {
     xSemaphoreGive(dataMutex);
   }
 
+  // WiFi durumunun kontrolü
+  bool wifi_connected = (WiFi.status() == WL_CONNECTED);
+
   xSemaphoreTake(i2cMutex, portMAX_DELAY);
   display.clearDisplay();
   display.setTextSize(1);
@@ -211,7 +214,14 @@ void updateOLED() {
     display.setCursor(0, 32);
     display.print("Role: ");
     display.print((r_state == 1) ? "AKTIF" : "PASIF");
-    if (anomaly_state) display.print(" [A]"); // Anomali tespiti aktifse ekranda belirtir
+    if (anomaly_state) display.print(" [A]");
+    
+    // Ana ekrana WiFi durumu yazdırma
+    if (wifi_connected) {
+      display.print(" W:OK");
+    } else {
+      display.print(" W:YOK");
+    }
     display.println();
 
     if (v_err) {
@@ -278,7 +288,7 @@ void controlTask(void * pvParameters) {
       if (v_out_of_bounds || i_out_of_bounds || p_out_of_bounds || leak_out_of_bounds || anomaly_detected) {
         if (relay_state == 1) {
           relay_state = 0;
-          digitalWrite(RELAY_PIN, LOW); 
+          digitalWrite(RELAY_PIN, HIGH); 
           send_alert_flag = true; 
           
           if (anomaly_detected) {
@@ -304,7 +314,7 @@ void controlTask(void * pvParameters) {
             voltage_normal_start_time = millis();
           } else if (millis() - voltage_normal_start_time >= 60000UL) {
             relay_state = 1;
-            digitalWrite(RELAY_PIN, HIGH);
+            digitalWrite(RELAY_PIN, LOW);
             voltage_error_flag = false;
             voltage_normal_start_time = 0;
             send_recover_flag = true;
@@ -423,7 +433,7 @@ void setup() {
   Serial.begin(115200);
 
   pinMode(RELAY_PIN, OUTPUT);
-  digitalWrite(RELAY_PIN, LOW); 
+  digitalWrite(RELAY_PIN, HIGH); 
   
   Wire.begin();
   
@@ -436,13 +446,7 @@ void setup() {
     Serial.println(F("HATA: OLED baglantisi basarisiz"));
   } else {
     display.clearDisplay();
-    display.setTextSize(1);
-    display.setTextColor(SSD1306_WHITE);
-    display.setCursor(0, 0);
-    display.println("Sistem Basliyor...");
-    display.setCursor(0, 16);
-    display.println("WiFi Bekleniyor...");
-    display.display();
+    display.display(); // Ekran başlangıçta boş kalacak
   }
   xSemaphoreGive(i2cMutex);
 
